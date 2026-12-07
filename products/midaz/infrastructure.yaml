@@ -53,6 +53,7 @@ Metadata:
           - RDSMultiAZ
           - RDSDeletionProtection
           - RDSBackupRetentionPeriod
+          - RDSMaxConnections
       - Label:
           default: "DocumentDB Configuration"
         Parameters:
@@ -139,6 +140,8 @@ Metadata:
         default: "Deletion Protection"
       RDSBackupRetentionPeriod:
         default: "Backup Retention (Days)"
+      RDSMaxConnections:
+        default: "Max Connections"
       # DocumentDB
       DocumentDBInstanceClass:
         default: "DocumentDB Instance Class"
@@ -389,6 +392,21 @@ Parameters:
     MaxValue: 35
     Description: Number of days to retain automated backups (1-35). Recommended 30+ for production.
 
+  RDSMaxConnections:
+    Type: Number
+    Default: 100
+    MinValue: 6
+    MaxValue: 262143
+    Description: |
+      PostgreSQL max_connections of the RDS instance. The default keeps the
+      previous fixed value (100). Size it for every pool that connects: each
+      ledger and Tracer pod times its pool size, plus the slots RDS reserves.
+      A value too high for the instance class keeps the instance from
+      starting. Changing it on an existing stack makes CloudFormation reboot
+      the DB instance during the update, so plan a maintenance window. With a
+      read replica, reboot the replica first when raising the value and the
+      primary first when lowering it.
+
   # =============================================================================
   # DOCUMENTDB CONFIGURATION
   # =============================================================================
@@ -585,6 +603,7 @@ Resources:
         MultiAZ: !Ref RDSMultiAZ
         DeletionProtection: !Ref RDSDeletionProtection
         BackupRetentionPeriod: !Ref RDSBackupRetentionPeriod
+        MaxConnections: !Ref RDSMaxConnections
         AdditionalIngressCIDR1: !Ref AdditionalIngressCIDR1
         AdditionalIngressCIDR2: !Ref AdditionalIngressCIDR2
         AdditionalIngressCIDR3: !Ref AdditionalIngressCIDR3

@@ -156,6 +156,25 @@ Parameters:
     Default: 7
     Description: Number of days to retain automated backups (1-35). Recommended 30+ for production.
 
+  MaxConnections:
+    Type: Number
+    MinValue: 6
+    MaxValue: 262143
+    Default: 100
+    Description: |
+      PostgreSQL max_connections set in the parameter group. The default keeps
+      the previous hardcoded value (100), so a stack that does not pass it is
+      not changed. Size it for every client pool that connects (each pod of
+      each service times its pool size) plus the slots RDS reserves (check
+      superuser_reserved_connections, reserved_connections and
+      rds.rds_reserved_connections with SHOW on the instance). Larger values
+      use more instance memory, and a value too high for the instance class
+      keeps the instance from starting. max_connections is a static
+      parameter: changing it on an existing stack makes CloudFormation reboot
+      the DB instance during the update, so plan a maintenance window. With a
+      read replica, reboot the replica first when raising the value and the
+      primary first when lowering it, or replication on the replica pauses.
+
   AdditionalIngressCIDR1:
     Type: String
     Default: ""
@@ -263,7 +282,7 @@ Resources:
       Family: postgres16
       Description: Parameter group for Midaz RDS
       Parameters:
-        max_connections: "100"
+        max_connections: !Ref MaxConnections
         rds.force_ssl: !Ref ForceSSL
       Tags:
         - Key: Name

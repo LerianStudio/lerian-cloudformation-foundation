@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `MaxConnections` parameter in `rds.yaml`, which sets `max_connections` in the
+  RDS parameter group, and `RDSMaxConnections` in
+  `products/midaz/infrastructure.yaml`, which passes it through. Both default
+  to `100`, the value the parameter group had fixed, so a stack that does not
+  pass them is unchanged. Changing the value on an existing stack makes
+  CloudFormation reboot the DB instance during the update; with a read replica,
+  reboot the replica first when raising it. Other products keep `100`.
 - **System Facts product infrastructure** (`products/system-facts/infrastructure.yaml`) -
   RDS stack for the `system-facts` product, so the self-service testing platform
   (Palantir) can fetch its template instead of failing with `Failed to fetch
