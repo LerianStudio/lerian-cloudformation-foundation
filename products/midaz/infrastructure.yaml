@@ -82,6 +82,13 @@ Metadata:
           - AdditionalIngressCIDR1
           - AdditionalIngressCIDR2
           - AdditionalIngressCIDR3
+      - Label:
+          default: "Ledger Archive Access (optional)"
+        Parameters:
+          - EnableLedgerArchiveRole
+          - LedgerArchiveBucketName
+          - LedgerNamespace
+          - LedgerServiceAccountName
     ParameterLabels:
       # AWS Marketplace
       MPS3BucketName:
@@ -172,6 +179,15 @@ Metadata:
         default: "Additional CIDR 2"
       AdditionalIngressCIDR3:
         default: "Additional CIDR 3"
+      # Ledger Archive Access
+      EnableLedgerArchiveRole:
+        default: "Create Ledger Archive IAM Role"
+      LedgerArchiveBucketName:
+        default: "Archive S3 Bucket Name"
+      LedgerNamespace:
+        default: "Ledger Kubernetes Namespace"
+      LedgerServiceAccountName:
+        default: "Ledger Service Account Name"
 
 Parameters:
   # =============================================================================
@@ -538,6 +554,45 @@ Parameters:
     AllowedPattern: "^$|^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.){3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(\\/([0-9]|[1-2][0-9]|3[0-2]))$"
     ConstraintDescription: "Must be a valid CIDR block or empty"
 
+  # =============================================================================
+  # LEDGER ARCHIVE ACCESS (optional)
+  # =============================================================================
+  EnableLedgerArchiveRole:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: "Create an IAM role (IRSA) that lets the ledger service account write archives to an existing S3 bucket. The role is deleted with the stack."
+
+  LedgerArchiveBucketName:
+    Type: String
+    Default: ""
+    Description: "Name of an existing S3 bucket for ledger archives. Required when EnableLedgerArchiveRole is true. This stack does not create or delete the bucket."
+    AllowedPattern: "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    ConstraintDescription: "Must be a valid S3 bucket name or empty"
+
+  LedgerNamespace:
+    Type: String
+    Default: "midaz"
+    Description: "Kubernetes namespace where the ledger runs. Used in the role trust policy."
+    AllowedPattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+    ConstraintDescription: "Must be a valid Kubernetes namespace name"
+
+  LedgerServiceAccountName:
+    Type: String
+    Default: "midaz-ledger"
+    Description: "Kubernetes service account of the ledger. Used in the role trust policy."
+    AllowedPattern: "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+    ConstraintDescription: "Must be a valid Kubernetes service account name"
+
+Rules:
+  LedgerArchiveBucketRequired:
+    RuleCondition: !Equals [!Ref EnableLedgerArchiveRole, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref LedgerArchiveBucketName, ""]]
+        AssertDescription: "LedgerArchiveBucketName is required when EnableLedgerArchiveRole is true"
+
 Conditions:
   CreateRDSReplica: !Equals [!Ref CreateReadReplica, "true"]
   CreateMSK: !Equals [!Ref EnableMSK, "true"]
@@ -547,6 +602,8 @@ Conditions:
   HasExplicitDatabaseSubnets: !Not [!Equals [!Ref ExistingDatabaseSubnetIds, ""]]
   HasExplicitClusterName: !Not [!Equals [!Ref ExistingClusterName, ""]]
   HasExplicitOIDCArn: !Not [!Equals [!Ref ExistingOIDCProviderArn, ""]]
+  CreateLedgerArchiveRole: !Equals [!Ref EnableLedgerArchiveRole, "true"]
+  HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
 
 Resources:
   # =============================================================================
@@ -740,6 +797,75 @@ Resources:
         - Key: ManagedBy
           Value: CloudFormation
 
+  # =============================================================================
+  # LEDGER ARCHIVE ROLE (optional, IRSA)
+  # =============================================================================
+  LedgerArchiveRole:
+    Type: AWS::IAM::Role
+    Condition: CreateLedgerArchiveRole
+    Properties:
+      # RoleName omitted: CFN generates it and consumers use the RoleArn output.
+      PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      AssumeRolePolicyDocument:
+        Fn::Sub:
+          - |
+            {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Principal": {
+                    "Federated": "${OIDCProviderArn}"
+                  },
+                  "Action": "sts:AssumeRoleWithWebIdentity",
+                  "Condition": {
+                    "StringEquals": {
+                      "${OIDCProviderHost}:sub": "system:serviceaccount:${LedgerNamespace}:${LedgerServiceAccountName}",
+                      "${OIDCProviderHost}:aud": "sts.amazonaws.com"
+                    }
+                  }
+                }
+              ]
+            }
+          - OIDCProviderArn: !If
+              - HasExplicitOIDCArn
+              - !Ref ExistingOIDCProviderArn
+              - Fn::ImportValue: !Sub "${FoundationStackName}-OIDCProviderArn"
+            OIDCProviderHost: !Select
+              - 1
+              - !Split
+                - "oidc-provider/"
+                - !If
+                  - HasExplicitOIDCArn
+                  - !Ref ExistingOIDCProviderArn
+                  - Fn::ImportValue: !Sub "${FoundationStackName}-OIDCProviderArn"
+      Policies:
+        - PolicyName: LedgerArchiveS3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ArchiveBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:GetLifecycleConfiguration
+                  - s3:GetBucketObjectLockConfiguration
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}"
+              - Sid: ArchiveObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/*"
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-ledger-archive-role"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: CloudFormation
+
 Outputs:
   # =============================================================================
   # STACK METADATA (for application stack reference)
@@ -902,6 +1028,16 @@ Outputs:
     Value: !GetAtt MSKStack.Outputs.ScramSecretArn
     Export:
       Name: !Sub "${AWS::StackName}-MSKScramSecretArn"
+
+  # =============================================================================
+  # LEDGER ARCHIVE OUTPUTS
+  # =============================================================================
+  LedgerArchiveRoleArn:
+    Condition: CreateLedgerArchiveRole
+    Description: IAM role ARN for the ledger service account annotation eks.amazonaws.com/role-arn
+    Value: !GetAtt LedgerArchiveRole.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-LedgerArchiveRoleArn"
 
   # =============================================================================
   # NEXT STEP
