@@ -856,8 +856,20 @@ Resources:
                 Action:
                   - s3:GetObject
                   - s3:PutObject
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/midaz-archive/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/midaz-intention-archive/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/*/midaz-archive/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/*/midaz-intention-archive/*"
+              # Midaz never deletes archived objects. The only delete is the
+              # best-effort cleanup of the label probe object.
+              - Sid: ArchiveLabelProbeCleanup
+                Effect: Allow
+                Action:
                   - s3:DeleteObject
-                Resource: !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/midaz-archive/label-probe.bin"
+                  - !Sub "arn:${AWS::Partition}:s3:::${LedgerArchiveBucketName}/*/midaz-archive/label-probe.bin"
       Tags:
         - Key: Name
           Value: !Sub "${ProjectName}-ledger-archive-role"
