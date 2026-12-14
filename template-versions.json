@@ -16,7 +16,7 @@
   },
   "products": {
     "midaz": {
-      "infrastructure": "1.1.0"
+      "infrastructure": "1.2.0"
     },
     "tracer": {
       "infrastructure": "1.1.0"
