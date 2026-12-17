@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Repository routines (`.github/workflows/routine.yml`, labels in
+  `.github/labels.yml`). A merged pull request's own branch is deleted, and the
+  labels are synced whenever `labels.yml` changes on `main`. The sweeps for stale
+  branches, pull requests, issues and old workflow runs can be run by hand, as a
+  dry run first; they are scheduled once that dry run has been reviewed.
 - **System Facts product infrastructure** (`products/system-facts/infrastructure.yaml`) -
   RDS stack for the `system-facts` product, so the self-service testing platform
   (Palantir) can fetch its template instead of failing with `Failed to fetch
@@ -79,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   older than the last release, releases nothing. All tags of a run are pushed in
   one atomic push, and release runs wait in order instead of cancelling each
   other. `scripts/show-versions.sh` reads the tags as well.
+- Pull request validation runs from its own workflow
+  (`.github/workflows/pr-validation.yml`) instead of from `ci.yml`, and again when
+  the title or description is edited. The allowed title scopes are every core
+  template, every product directory, `midaz-infrastructure` and the general
+  scopes, and `commitlint.config.js` lists the same set. Branches of any name may
+  be opened against `main`, which has no `develop`.
 
 ### Removed
 

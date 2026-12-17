@@ -1,0 +1,76 @@
+name: Routine
+
+# Repository routines from the shared workflow.
+#
+# No schedule trigger yet, on purpose: the sweeps that close stale PRs and
+# issues, delete stale branches and prune workflow runs are destructive, so
+# they are run by hand as a dry run first (Actions > Routine > Run workflow,
+# dry_run stays on by default). The schedule is added in a later PR.
+#
+# What each event runs, because the shared routine.yml picks its jobs from the
+# event and the routine input, and this caller pins both per event:
+#   workflow_dispatch  the chosen routine, dry_run on by default
+#   pull_request       only the deletion of the merged PR's own branch
+#   push (labels.yml)  only the label sync
+# routine.yml itself runs the stale, branch and run sweeps only on schedule or
+# workflow_dispatch. Pinning the routine input per event is an extra layer: it
+# also keeps the card routines, which key on that input, off.
+
+on:
+  workflow_dispatch:
+    inputs:
+      routine:
+        description: Routine to run
+        type: choice
+        options:
+          - all
+          - branch-cleanup-stale
+          - stale-pr
+          - stale-issue
+          - labels-sync
+          - workflow-runs-cleanup
+        default: all
+      dry_run:
+        description: Preview changes without applying them
+        type: boolean
+        default: true
+  pull_request:
+    types: [closed]
+  push:
+    branches: [main]
+    paths: [.github/labels.yml]
+
+# What routine.yml declares; a called workflow gets at most the caller's grant.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+# Never cancel a routine halfway through a deletion. One group per event, so a
+# manual run cannot replace a label sync waiting after a labels.yml push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  routine:
+    name: Routine
+    # A closed PR is acted on only when it was merged and its branch lives in
+    # this repository: a fork's branch name says nothing about a branch here.
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.pull_request.merged == true
+        && github.event.pull_request.head.repo.full_name == github.repository)
+    uses: LerianStudio/shared-workflows-public/.github/workflows/routine.yml@tier-1
+    with:
+      # A name no job of routine.yml answers to, so a pull_request event runs
+      # nothing but its merged-branch deletion.
+      routine: ${{ (github.event_name == 'workflow_dispatch' && inputs.routine) || (github.event_name == 'push' && 'labels-sync') || 'merged-branch' }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+      merged_branch: ${{ github.event_name == 'pull_request' && github.head_ref || '' }}
+      # The defaults already protect main, master, develop, release-candidate,
+      # hotfix/* and tier-*; these are the other branches the rulesets cover.
+      extra_protected_branches: "release/*,fork,maintenance/*,develop-*"
+    secrets:
+      MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}

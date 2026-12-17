@@ -111,12 +111,17 @@ This project uses [Conventional Commits](https://www.conventionalcommits.org/). 
 
 ### Scopes
 
-Use the template name as scope:
+Use the template or product name as scope. PR validation
+(`.github/workflows/pr-validation.yml`) and `commitlint.config.js` accept:
 
-- `vpc`, `eks`, `rds`, `documentdb`, `elasticache`, `amazonmq`
-- `route53`, `alb-controller`, `external-dns`, `agent`
-- `midaz`, `midaz-infrastructure`
-- `scripts`, `ci`, `docs`
+- Core templates: `agent`, `alb-controller`, `amazonmq`, `documentdb`, `eks`,
+  `elasticache`, `external-dns`, `foundation`, `msk`, `rds`, `route53`, `vpc`
+- Products (the directories under `products/`): `fetcher`, `flowker`, `ledger`,
+  `matcher`, `midaz`, `plugin-access-manager`, `plugin-br-bank-transfer-jd`,
+  `plugin-br-pix-direct-jd`, `plugin-br-pix-indirect-btg`, `plugin-br-pix-switch`,
+  `plugin-crm`, `plugin-fees`, `product-console`, `reporter`, `system-facts`,
+  `tracer`, `underwriter`, and the legacy `midaz-infrastructure`
+- General: `ci`, `deps`, `docs`, `infra`, `release`, `scripts`
 
 ### Examples
 
@@ -133,7 +138,7 @@ feat(eks)!: upgrade minimum Kubernetes version to 1.30
 BREAKING CHANGE: Clusters running Kubernetes < 1.30 must upgrade before updating.
 
 # Documentation
-docs(readme): add troubleshooting section
+docs(docs): add troubleshooting section
 ```
 
 ## Pull Request Process

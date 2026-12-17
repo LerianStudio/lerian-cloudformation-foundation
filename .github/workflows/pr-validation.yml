@@ -1,0 +1,86 @@
+name: PR Validation
+
+# Caller of the shared PR validation: title, description, commit signatures,
+# size and file labels, and the breaking-change acknowledgement. It lives in its
+# own file so the title and body edits that re-run it do not re-run the
+# CloudFormation checks in ci.yml.
+
+on:
+  pull_request:
+    # `edited` is mandatory: a title or body edit can add or remove the
+    # breaking-change acknowledgement. `ready_for_review` runs the validations a
+    # draft deferred.
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+# What the called workflow's jobs request; a called workflow gets at most the
+# caller's grant, and GitHub checks every called job against it.
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Named "PR Validation" so the checks keep reading "PR Validation / ...".
+  pr-validation:
+    name: PR Validation
+    uses: LerianStudio/shared-workflows-public/.github/workflows/pr-validation.yml@tier-1
+    with:
+      # Kept in step with the core templates in templates/, the products in
+      # products/ and commitlint.config.js. `midaz-infrastructure` is a legacy
+      # scope still in use.
+      pr_title_scopes: |
+        agent
+        alb-controller
+        amazonmq
+        documentdb
+        eks
+        elasticache
+        external-dns
+        foundation
+        msk
+        rds
+        route53
+        vpc
+        fetcher
+        flowker
+        ledger
+        matcher
+        midaz
+        plugin-access-manager
+        plugin-br-bank-transfer-jd
+        plugin-br-pix-direct-jd
+        plugin-br-pix-indirect-btg
+        plugin-br-pix-switch
+        plugin-crm
+        plugin-fees
+        product-console
+        reporter
+        system-facts
+        tracer
+        underwriter
+        midaz-infrastructure
+        ci
+        deps
+        docs
+        infra
+        release
+        scripts
+      # Trunk-based: every branch is cut from main and merged back into it, and
+      # there is no develop. The source-branch rule exists for flows that gate
+      # main behind a release branch.
+      enforce_source_branches: false
+      # Off on purpose. The gate holds a breaking change at a "breaking-approval"
+      # Environment. Here it would cover hotfix/* into main and any PR carrying
+      # the breaking-change-review label, and the first such PR would create
+      # that Environment, which needs a MANAGE_TOKEN with repository
+      # administration; the repository has no environments today. The author
+      # acknowledgement of a breaking change is not part of this switch:
+      # Blocking Checks still enforces it.
+      enable_breaking_change_approval: false
+    secrets:
+      MANAGE_TOKEN: ${{ secrets.MANAGE_TOKEN }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

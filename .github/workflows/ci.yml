@@ -15,60 +15,12 @@ on:
       - main
       - develop
 
+# PR validation lives in pr-validation.yml. Nothing here comments on a PR or
+# edits labels, so the default grant is read-only.
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
-  security-events: write
-  actions: read
 
 jobs:
-  # ============================================================================
-  # Shared Workflow: PR Validation
-  # ============================================================================
-  pr-validation:
-    name: PR Validation
-    if: github.event_name == 'pull_request'
-    uses: LerianStudio/shared-workflows-public/.github/workflows/pr-validation.yml@tier-1
-    with:
-      pr_title_types: |
-        feat
-        fix
-        docs
-        style
-        refactor
-        perf
-        test
-        chore
-        ci
-        build
-        revert
-      pr_title_scopes: |
-        vpc
-        eks
-        rds
-        documentdb
-        elasticache
-        amazonmq
-        route53
-        alb-controller
-        external-dns
-        msk
-        agent
-        midaz
-        midaz-infrastructure
-        scripts
-        ci
-        docs
-        infra
-      require_scope: false
-      enable_auto_labeler: true
-      labeler_config_path: '.github/labeler.yml'
-      enforce_source_branches: true
-      allowed_source_branches: 'develop|release/*|hotfix/*|feature/*|fix/*'
-      target_branches_for_source_check: 'main'
-    secrets: inherit
-
   # ============================================================================
   # CloudFormation-Specific: Template Linting
   # ============================================================================
@@ -128,6 +80,11 @@ jobs:
   # ============================================================================
   checkov:
     name: Checkov Security Scan
+    # The SARIF upload is the one step that writes: it files the results under
+    # Code scanning.
+    permissions:
+      contents: read
+      security-events: write
     runs-on: ${{ (github.event.repository.visibility == 'public' && vars.PUBLIC_RUNNERS) || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
     steps:
       - name: Checkout code
