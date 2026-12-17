@@ -47,11 +47,18 @@ permissions:
   issues: write
   actions: write
 
-# Never cancel a routine halfway through a deletion. One group per event, so a
-# manual run cannot replace a label sync waiting after a labels.yml push.
+# Never cancel a routine halfway through a deletion. A merged pull request gets
+# its own group, which only deletes that pull request's branch. Push and manual
+# runs share one queue: a run that checked out an older labels.yml finishes
+# before the sync of a newer one starts, so it cannot delete the labels that
+# sync creates. queue: max keeps every waiting run (FIFO, up to 100) instead of
+# the default single pending slot, which would drop a waiting label sync when a
+# manual run arrives. GitHub does not strictly guarantee the order.
+# actionlint 1.7.12 does not know the queue key yet (rhysd/actionlint#654).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   routine:
