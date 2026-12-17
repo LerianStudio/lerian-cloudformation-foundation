@@ -1,0 +1,214 @@
+# Label definitions for this repository.
+# Synced by .github/workflows/routine.yml when this file changes on main.
+# The sync deletes any label that is not listed here, so a label meant to
+# stay must be added to this file.
+
+# Default GitHub labels
+- name: "bug"
+  color: "d73a4a"
+  description: "Something isn't working"
+
+- name: "documentation"
+  color: "0075ca"
+  description: "Improvements or additions to documentation"
+
+- name: "duplicate"
+  color: "cfd3d7"
+  description: "This issue or pull request already exists"
+
+- name: "enhancement"
+  color: "a2eeef"
+  description: "New feature or request"
+
+- name: "good first issue"
+  color: "7057ff"
+  description: "Good for newcomers"
+
+- name: "help wanted"
+  color: "008672"
+  description: "Extra attention is needed"
+
+- name: "invalid"
+  color: "e4e669"
+  description: "This doesn't seem right"
+
+- name: "question"
+  color: "d876e3"
+  description: "Further information is requested"
+
+- name: "wontfix"
+  color: "ffffff"
+  description: "This will not be worked on"
+
+# Core templates (labeler.yml)
+- name: "template:vpc"
+  color: "ededed"
+  description: ""
+
+- name: "template:eks"
+  color: "ededed"
+  description: ""
+
+- name: "template:rds"
+  color: "ededed"
+  description: ""
+
+- name: "template:documentdb"
+  color: "ededed"
+  description: ""
+
+- name: "template:elasticache"
+  color: "ededed"
+  description: ""
+
+- name: "template:amazonmq"
+  color: "ededed"
+  description: ""
+
+- name: "template:msk"
+  color: "ededed"
+  description: ""
+
+- name: "template:route53"
+  color: "ededed"
+  description: ""
+
+- name: "template:alb-controller"
+  color: "ededed"
+  description: ""
+
+- name: "template:external-dns"
+  color: "ededed"
+  description: ""
+
+- name: "template:agent"
+  color: "ededed"
+  description: ""
+
+# Legacy template labels, no longer applied but kept
+- name: "template:midaz-complete"
+  color: "ededed"
+  description: ""
+
+- name: "template:midaz-infrastructure"
+  color: "ededed"
+  description: ""
+
+# Products
+- name: "product:midaz"
+  color: "ededed"
+  description: ""
+
+- name: "product:midaz-infrastructure"
+  color: "ededed"
+  description: ""
+
+- name: "product:midaz-application"
+  color: "ededed"
+  description: ""
+
+- name: "product:midaz-complete"
+  color: "ededed"
+  description: ""
+
+- name: "product:midaz-helm"
+  color: "ededed"
+  description: ""
+
+# Areas
+- name: "area:templates"
+  color: "ededed"
+  description: ""
+
+- name: "area:products"
+  color: "ededed"
+  description: ""
+
+- name: "area:infrastructure"
+  color: "ededed"
+  description: ""
+
+- name: "area:scripts"
+  color: "ededed"
+  description: ""
+
+- name: "area:ci"
+  color: "ededed"
+  description: ""
+
+- name: "area:documentation"
+  color: "ededed"
+  description: ""
+
+# Types
+- name: "type:security"
+  color: "ededed"
+  description: "Security templates and rules"
+
+- name: "type:networking"
+  color: "ededed"
+  description: ""
+
+- name: "type:database"
+  color: "ededed"
+  description: ""
+
+- name: "type:kubernetes"
+  color: "ededed"
+  description: ""
+
+- name: "type:messaging"
+  color: "ededed"
+  description: ""
+
+# PR size, applied by pr-validation
+- name: "size/XS"
+  color: "ededed"
+  description: ""
+
+- name: "size/S"
+  color: "ededed"
+  description: ""
+
+- name: "size/M"
+  color: "ededed"
+  description: ""
+
+- name: "size/L"
+  color: "ededed"
+  description: ""
+
+- name: "size/XL"
+  color: "ededed"
+  description: ""
+
+# Dependencies
+- name: "dependencies"
+  color: "ededed"
+  description: ""
+
+# Stale routine (stale label and the labels that exempt from it)
+- name: "stale"
+  color: "fef2c0"
+  description: "No activity for a while; closes soon unless it moves"
+
+- name: "no-stale"
+  color: "0e8a16"
+  description: "Never marked stale or closed by the stale routine"
+
+- name: "work-in-progress"
+  color: "fbca04"
+  description: "Not ready; keeps a pull request out of the stale routine"
+
+- name: "pinned"
+  color: "5319e7"
+  description: "Kept open on purpose; exempt from the stale routine"
+
+- name: "security"
+  color: "b60205"
+  description: "Security-related; exempt from the stale routine"
+
+# PR validation adds this to a pull request that declares a breaking change
+- name: "breaking-change"
+  color: "b60205"
+  description: "Stacks or callers must change something after this release"

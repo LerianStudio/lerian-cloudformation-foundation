@@ -1,3 +1,9 @@
+# Local on purpose, not a caller of the shared release.yml. That workflow is
+# semantic-release: one version per run, no AWS role or S3 upload step, push-bot
+# App secrets this repository does not hold, and it resets to the branch tip
+# before tagging. This one publishes templates to S3 and versions each product
+# separately.
+
 name: Release
 
 on:
