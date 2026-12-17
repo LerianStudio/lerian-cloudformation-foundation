@@ -72,9 +72,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cluster's current version, or upgrade through 1.36 first.
 - The repository is licensed under the Elastic License 2.0 instead of the Apache
   License 2.0. Template versions released before this change keep Apache 2.0.
+- The release reads each template's current version from its `<name>-vX.Y.Z` git
+  tags and no longer commits anything to `main`, so `main` can require reviewed,
+  signed pull requests. Re-running a release run no longer publishes the same
+  content again: a run whose commit already carries a `release-v*` tag, or that is
+  older than the last release, releases nothing. All tags of a run are pushed in
+  one atomic push, and release runs wait in order instead of cancelling each
+  other. `scripts/show-versions.sh` reads the tags as well.
 
 ### Removed
 
+- `template-versions.json`. Template versions live in the git tags
+  (`<template>-vX.Y.Z`, `<product>-<template>-vX.Y.Z`) and in each release's
+  `manifest.json` in S3.
 - **BREAKING**: `products/midaz/application.yaml`, `products/midaz/helm.yaml`, and
   `products/midaz/full-stack.yaml`. The application layer is no longer deployed by
   CloudFormation: the Lerian control plane installs products through the cluster's

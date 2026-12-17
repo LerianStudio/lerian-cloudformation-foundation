@@ -14,9 +14,17 @@ env:
   S3_BUCKET: lerian-cloudformation-templates
 
 permissions:
-  contents: write
-  id-token: write
-  pull-requests: write
+  contents: read
+
+# Runs wait in FIFO order (queue: max, up to 100 pending) instead of the default
+# single pending slot, which cancels the waiting run when a newer one arrives.
+# GitHub does not strictly guarantee the order; an out-of-order older run is
+# stopped by the Release guard. actionlint 1.7.12 does not know the queue key yet
+# (rhysd/actionlint#654); GitHub's validator does.
+concurrency:
+  group: cloudformation-release
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   # ============================================================================
@@ -33,7 +41,7 @@ jobs:
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
-          if echo "$COMMIT_MSG" | grep -qiE '\[skip ci\]|chore\(release\)|chore: update template versions'; then
+          if echo "$COMMIT_MSG" | grep -qiE '\[skip ci\]|chore\(release\)'; then
             echo "should_skip=true" >> $GITHUB_OUTPUT
           else
             echo "should_skip=false" >> $GITHUB_OUTPUT
@@ -146,6 +154,9 @@ jobs:
       template_tags: ${{ steps.release.outputs.template_tags }}
       bundle_version: ${{ steps.bundle.outputs.version }}
       bundle_tag: ${{ steps.bundle.outputs.tag }}
+    permissions:
+      contents: write # push the release tags and create the GitHub releases
+      id-token: write # OIDC token for aws-actions/configure-aws-credentials
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -167,16 +178,78 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Resolve template versions from tags
+        run: |
+          VERSIONS_FILE="$RUNNER_TEMP/template-versions.json"
+          export VERSIONS_FILE
+          python3 << 'PYEOF'
+          import json, os, re, subprocess
+
+          tags = subprocess.run(['git', 'tag', '-l'], check=True, capture_output=True, text=True).stdout.split()
+
+          def latest(name):
+              pat = re.compile('^' + re.escape(name) + r'-v(\d+)\.(\d+)\.(\d+)$')
+              found = [tuple(int(g) for g in m.groups()) for m in map(pat.match, tags) if m]
+              return '.'.join(map(str, max(found))) if found else '0.0.0'
+
+          versions = {'templates': {}, 'products': {}}
+          for f in sorted(os.listdir('templates')):
+              if f.endswith('.yaml') and os.path.isfile(os.path.join('templates', f)):
+                  name = f[:-5]
+                  versions['templates'][name] = latest(name)
+          for product in sorted(os.listdir('products')):
+              pdir = os.path.join('products', product)
+              if not os.path.isdir(pdir):
+                  continue
+              versions['products'][product] = {}
+              for f in sorted(os.listdir(pdir)):
+                  if f.endswith('.yaml') and os.path.isfile(os.path.join(pdir, f)):
+                      name = f[:-5]
+                      versions['products'][product][name] = latest(product + '-' + name)
+
+          with open(os.environ['VERSIONS_FILE'], 'w') as out:
+              json.dump(versions, out, indent=2)
+          print(json.dumps(versions, indent=2))
+          PYEOF
+          echo "VERSIONS_FILE=$VERSIONS_FILE" >> "$GITHUB_ENV"
+
+      # Tags are the version source, so the old "tag exists" check no longer
+      # stops a rerun. This does: it runs on "Re-run failed jobs" too, against the
+      # fresh checkout's tags.
+      - name: Release guard
+        id: guard
+        run: |
+          TAG_RE='^release-v[0-9]+\.[0-9]+\.[0-9]+$'
+          NEWEST=$(git tag -l 'release-v*' | grep -E "$TAG_RE" | sort -V | tail -1 || true)
+          AT_HEAD=$(git tag --points-at HEAD | grep -E "$TAG_RE" | head -1 || true)
+          PROCEED=true
+          if [ -n "$AT_HEAD" ]; then
+            PROCEED=false
+            REASON="already released as $AT_HEAD"
+            echo "::notice::$REASON"
+          elif [ -n "$NEWEST" ] && ! git merge-base --is-ancestor "${NEWEST}^{commit}" HEAD; then
+            if git merge-base --is-ancestor HEAD "${NEWEST}^{commit}"; then
+              PROCEED=false
+              REASON="this run ($(git rev-parse --short HEAD)) is older than the last release $NEWEST ($(git rev-parse --short "${NEWEST}^{commit}")); releasing nothing so latest/ is not rolled back. Templates changed only in this push keep their previous per-template version until they change again; their content already ships in the newer bundle"
+              echo "::warning::$REASON"
+            else
+              echo "::error::The newest release tag $NEWEST ($(git rev-parse --short "${NEWEST}^{commit}")) is not in the history of this commit ($(git rev-parse --short HEAD)). Fix or delete that tag, otherwise every release is blocked."
+              echo "Release blocked: $NEWEST is not in the history of $(git rev-parse --short HEAD); fix or delete that tag" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          fi
+          [ "$PROCEED" = true ] || echo "Nothing released: $REASON" >> "$GITHUB_STEP_SUMMARY"
+          echo "proceed=$PROCEED" >> "$GITHUB_OUTPUT"
+
       - name: Release core templates
         id: release-core
-        if: needs.detect-changes.outputs.has_core_changes == 'true'
+        if: steps.guard.outputs.proceed == 'true' && needs.detect-changes.outputs.has_core_changes == 'true'
         env:
           CHANGED_TEMPLATES: ${{ needs.detect-changes.outputs.changed_core_templates }}
           BUMP_TYPE: ${{ needs.detect-changes.outputs.bump_type }}
         run: |
           set -e
 
-          VERSIONS_FILE="template-versions.json"
           TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           RELEASED=""
           TAGS=""
@@ -228,7 +301,9 @@ jobs:
           import json
           with open('/tmp/tpl-versions.json', 'r') as f:
               data = json.load(f)
-          data.get('versions', []).insert(0, {'version': '$NEW_VERSION', 'released_at': '$TIMESTAMP'})
+          # a rerun recomputes the same version: replace its entry, do not repeat it
+          data['versions'] = [{'version': '$NEW_VERSION', 'released_at': '$TIMESTAMP'}] + \
+              [v for v in data.get('versions', []) if v.get('version') != '$NEW_VERSION']
           data['latest'] = '$NEW_VERSION'
           with open('/tmp/tpl-versions.json', 'w') as f:
               json.dump(data, f, indent=2)
@@ -249,14 +324,13 @@ jobs:
 
       - name: Release product templates
         id: release-products
-        if: needs.detect-changes.outputs.has_product_changes == 'true'
+        if: steps.guard.outputs.proceed == 'true' && needs.detect-changes.outputs.has_product_changes == 'true'
         env:
           CHANGED_PRODUCTS: ${{ needs.detect-changes.outputs.changed_products }}
           BUMP_TYPE: ${{ needs.detect-changes.outputs.bump_type }}
         run: |
           set -e
 
-          VERSIONS_FILE="template-versions.json"
           TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           RELEASED=""
           TAGS=""
@@ -323,7 +397,9 @@ jobs:
           import json
           with open('/tmp/tpl-versions.json', 'r') as f:
               data = json.load(f)
-          data.get('versions', []).insert(0, {'version': '$NEW_VERSION', 'released_at': '$TIMESTAMP'})
+          # a rerun recomputes the same version: replace its entry, do not repeat it
+          data['versions'] = [{'version': '$NEW_VERSION', 'released_at': '$TIMESTAMP'}] + \
+              [v for v in data.get('versions', []) if v.get('version') != '$NEW_VERSION']
           data['latest'] = '$NEW_VERSION'
           with open('/tmp/tpl-versions.json', 'w') as f:
               json.dump(data, f, indent=2)
@@ -344,6 +420,7 @@ jobs:
 
       - name: Combine release outputs
         id: release
+        if: steps.guard.outputs.proceed == 'true'
         run: |
           RELEASED="${{ steps.release-core.outputs.released_core }} ${{ steps.release-products.outputs.released_products }}"
           TAGS="${{ steps.release-core.outputs.core_tags }} ${{ steps.release-products.outputs.product_tags }}"
@@ -352,6 +429,7 @@ jobs:
 
       - name: Calculate bundle version
         id: bundle
+        if: steps.guard.outputs.proceed == 'true'
         env:
           BUMP_TYPE: ${{ needs.detect-changes.outputs.bump_type }}
         run: |
@@ -374,6 +452,7 @@ jobs:
           echo "tag=release-v$NEW_VERSION" >> $GITHUB_OUTPUT
 
       - name: Release bundle
+        if: steps.guard.outputs.proceed == 'true'
         env:
           BUNDLE_VERSION: ${{ steps.bundle.outputs.version }}
         run: |
@@ -452,7 +531,7 @@ jobs:
           python3 << PYEOF
           import json
 
-          with open('template-versions.json', 'r') as f:
+          with open('$VERSIONS_FILE', 'r') as f:
               versions = json.load(f)
 
           manifest = {
@@ -501,11 +580,12 @@ jobs:
           import json
           with open('/tmp/releases-index.json', 'r') as f:
               idx = json.load(f)
-          idx.get('releases', []).insert(0, {
+          # a rerun recomputes the same version: replace its entry, do not repeat it
+          idx['releases'] = [{
               'version': '$BUNDLE_VERSION',
               'released_at': '$TIMESTAMP',
               'commit': '${{ github.sha }}'
-          })
+          }] + [r for r in idx.get('releases', []) if r.get('version') != '$BUNDLE_VERSION']
           idx['latest'] = '$BUNDLE_VERSION'
           with open('/tmp/releases-index.json', 'w') as f:
               json.dump(idx, f, indent=2)
@@ -515,18 +595,8 @@ jobs:
 
           echo "Bundle v$BUNDLE_VERSION released"
 
-      - name: Commit version updates
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          git add template-versions.json
-          if ! git diff --staged --quiet; then
-            git commit -m "chore: update template versions [skip ci]"
-            git push
-          fi
-
       - name: Create tags and releases
+        if: steps.guard.outputs.proceed == 'true'
         env:
           TEMPLATE_TAGS: ${{ steps.release.outputs.template_tags }}
           BUNDLE_TAG: ${{ steps.bundle.outputs.tag }}
@@ -534,12 +604,21 @@ jobs:
           RELEASED_TEMPLATES: ${{ steps.release.outputs.released_templates }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Create template tags
-          for TAG in $TEMPLATE_TAGS; do
-            echo "Creating tag: $TAG"
-            git tag -a "$TAG" -m "Release $TAG"
-            git push origin "$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
+          # Create every tag locally, then push them in one atomic push: either
+          # the whole release is tagged or none of it is.
+          REFS=()
+          for TAG in $TEMPLATE_TAGS; do
+            git tag -a "$TAG" -m "Release $TAG"
+            REFS+=("refs/tags/$TAG")
+          done
+          git tag -a "$BUNDLE_TAG" -m "Release Bundle v$BUNDLE_VERSION"
+          git push --atomic origin "${REFS[@]}" "refs/tags/$BUNDLE_TAG"
+
+          for TAG in $TEMPLATE_TAGS; do
+            echo "Creating release: $TAG"
             gh release create "$TAG" \
               --title "$TAG" \
               --notes "## $TAG
@@ -549,10 +628,7 @@ jobs:
             echo "Created $TAG"
           done
 
-          # Create bundle tag and release
-          git tag -a "$BUNDLE_TAG" -m "Release Bundle v$BUNDLE_VERSION"
-          git push origin "$BUNDLE_TAG"
-
+          # Bundle release
           # Generate template table for release notes
           TEMPLATE_TABLE=$(python3 << 'PYEOF'
           import json
@@ -618,7 +694,16 @@ jobs:
         env:
           RELEASED_TEMPLATES: ${{ needs.release-templates.outputs.released_templates }}
           BUNDLE_VERSION: ${{ needs.release-templates.outputs.bundle_version }}
+          RELEASE_RESULT: ${{ needs.release-templates.result }}
         run: |
+          if [ -z "$BUNDLE_VERSION" ]; then
+            if [ "$RELEASE_RESULT" = success ]; then
+              echo "Nothing released by this run (see the Release guard step)." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "The release job did not finish ($RELEASE_RESULT); see the Release Templates logs." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
           echo "## Release Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Released Templates" >> $GITHUB_STEP_SUMMARY
@@ -645,7 +730,7 @@ jobs:
     with:
       status: ${{ needs.release-templates.result }}
       workflow_name: "CloudFormation Release"
-      custom_message: "Bundle v${{ needs.release-templates.outputs.bundle_version }} released"
+      custom_message: ${{ needs.release-templates.outputs.bundle_version && format('Bundle v{0} released', needs.release-templates.outputs.bundle_version) || (needs.release-templates.result == 'success' && 'Nothing to release (already released or superseded)') || '' }}
       failed_jobs: ${{ needs.release-templates.result == 'failure' && 'Release Templates' || '' }}
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
