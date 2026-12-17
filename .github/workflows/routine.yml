@@ -2,21 +2,29 @@ name: Routine
 
 # Repository routines from the shared workflow.
 #
-# No schedule trigger yet, on purpose: the sweeps that close stale PRs and
-# issues, delete stale branches and prune workflow runs are destructive, so
-# they are run by hand as a dry run first (Actions > Routine > Run workflow,
-# dry_run stays on by default). The schedule is added in a later PR.
+# Every Monday at 03:17 UTC a scheduled run sweeps the repository, live: it
+# marks and closes stale PRs and issues, deletes stale branches, syncs the
+# labels and deletes workflow runs older than 90 days. The 10 newest runs of
+# each workflow stay. To preview a sweep, run it by hand first (Actions >
+# Routine > Run workflow, dry_run is on by default).
 #
-# What each event runs, because the shared routine.yml picks its jobs from the
-# event and the routine input, and this caller pins both per event:
+# What each event runs. The shared routine.yml picks the sweeps from the event;
+# only workflow_dispatch narrows them with the routine input.
+#   schedule           every sweep, live
 #   workflow_dispatch  the chosen routine, dry_run on by default
 #   pull_request       only the deletion of the merged PR's own branch
 #   push (labels.yml)  only the label sync
-# routine.yml itself runs the stale, branch and run sweeps only on schedule or
-# workflow_dispatch. Pinning the routine input per event is an extra layer: it
-# also keeps the card routines, which key on that input, off.
+# routine.yml runs the stale, branch and run sweeps only on schedule or
+# workflow_dispatch. The card routines (issue-card, dependabot-card) run on any
+# event whose routine input names them; no event here does, so they stay off.
 
 on:
+  # Mondays at 03:17 UTC. Runs live; see the note at the top. Off the hour
+  # because GitHub delays or drops scheduled runs most at the top of the hour.
+  # GitHub also turns schedules off in a public repository after 60 days
+  # without activity.
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
       routine:
@@ -48,12 +56,13 @@ permissions:
   actions: write
 
 # Never cancel a routine halfway through a deletion. A merged pull request gets
-# its own group, which only deletes that pull request's branch. Push and manual
-# runs share one queue: a run that checked out an older labels.yml finishes
-# before the sync of a newer one starts, so it cannot delete the labels that
-# sync creates. queue: max keeps every waiting run (FIFO, up to 100) instead of
-# the default single pending slot, which would drop a waiting label sync when a
-# manual run arrives. GitHub does not strictly guarantee the order.
+# its own group, which only deletes that pull request's branch. Push, schedule
+# and manual runs share one queue on main. queue: max keeps every waiting run
+# (up to 100) instead of the default single pending slot, which would drop a
+# waiting label sync when another run arrives. Runs usually start in the order
+# they arrived, but GitHub does not guarantee that order. In a rare overlap an
+# older labels.yml could still be synced after a newer one, until the next sync
+# corrects it.
 # actionlint 1.7.12 does not know the queue key yet (rhysd/actionlint#654).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'main' }}
@@ -71,9 +80,17 @@ jobs:
         && github.event.pull_request.head.repo.full_name == github.repository)
     uses: LerianStudio/shared-workflows-public/.github/workflows/routine.yml@tier-1
     with:
-      # A name no job of routine.yml answers to, so a pull_request event runs
-      # nothing but its merged-branch deletion.
-      routine: ${{ (github.event_name == 'workflow_dispatch' && inputs.routine) || (github.event_name == 'push' && 'labels-sync') || 'merged-branch' }}
+      # On schedule the shared routine.yml runs every sweep whatever this
+      # input says. 'all' is the documented fallback and never names a card
+      # routine. A pull_request event still runs only its merged-branch
+      # deletion, because the sweeps are gated on schedule or workflow_dispatch.
+      routine: ${{ (github.event_name == 'workflow_dispatch' && inputs.routine) || (github.event_name == 'push' && 'labels-sync') || 'all' }}
+      # Logs expire after 90 days by default, so a run goes about when its
+      # log does.
+      workflow_runs_retention_days: 90
+      # The budget a scheduled run gets, so a manual dry run previews the same
+      # pull requests.
+      pr_operations_per_run: 420
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
       merged_branch: ${{ github.event_name == 'pull_request' && github.head_ref || '' }}
       # The defaults already protect main, master, develop, release-candidate,

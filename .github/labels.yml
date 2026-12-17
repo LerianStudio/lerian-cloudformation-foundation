@@ -1,5 +1,6 @@
 # Label definitions for this repository.
-# Synced by .github/workflows/routine.yml when this file changes on main.
+# Synced by .github/workflows/routine.yml when this file changes on main and
+# every Monday.
 # The sync deletes any label that is not listed here, so a label meant to
 # stay must be added to this file.
 

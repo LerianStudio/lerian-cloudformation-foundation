@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repository routines (`.github/workflows/routine.yml`, labels in
   `.github/labels.yml`). A merged pull request's own branch is deleted, and the
-  labels are synced whenever `labels.yml` changes on `main`. The sweeps for stale
-  branches, pull requests, issues and old workflow runs can be run by hand, as a
-  dry run first; they are scheduled once that dry run has been reviewed.
+  labels are synced whenever `labels.yml` changes on `main` and every Monday.
+  The sweeps for stale branches, pull requests and issues, and for old workflow
+  runs, also run every Monday at 03:17 UTC. Workflow runs are kept for 90 days.
+  The routines can also be run by hand, as a dry run first.
 - **System Facts product infrastructure** (`products/system-facts/infrastructure.yaml`) -
   RDS stack for the `system-facts` product, so the self-service testing platform
   (Palantir) can fetch its template instead of failing with `Failed to fetch
