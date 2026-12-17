@@ -56,6 +56,7 @@ Metadata:
       - Label:
           default: "DocumentDB Configuration"
         Parameters:
+          - DocumentDBEngineVersion
           - DocumentDBInstanceClass
           - DocumentDBInstanceCount
           - DocumentDBMasterUsername
@@ -147,6 +148,8 @@ Metadata:
       RDSBackupRetentionPeriod:
         default: "Backup Retention (Days)"
       # DocumentDB
+      DocumentDBEngineVersion:
+        default: "DocumentDB Engine Version"
       DocumentDBInstanceClass:
         default: "DocumentDB Instance Class"
       DocumentDBInstanceCount:
@@ -408,17 +411,35 @@ Parameters:
   # =============================================================================
   # DOCUMENTDB CONFIGURATION
   # =============================================================================
+  DocumentDBEngineVersion:
+    Type: String
+    Default: "5.0.0"
+    AllowedValues:
+      - "5.0.0"
+      - "8.0.0"
+    Description: |
+      DocumentDB engine version. Choose it when the stack is created:
+      moving an existing cluster to 8.0 is a major version upgrade with
+      downtime and no downgrade, so plan it outside a stack update.
+
   DocumentDBInstanceClass:
     Type: String
     Default: db.t3.medium
     AllowedValues:
       - db.t3.medium
+      - db.t4g.medium
       - db.r6g.large
       - db.r6g.xlarge
       - db.r6g.2xlarge
       - db.r6g.4xlarge
       - db.r6g.8xlarge
       - db.r6g.12xlarge
+      - db.r8g.large
+      - db.r8g.xlarge
+      - db.r8g.2xlarge
+      - db.r8g.4xlarge
+      - db.r8g.8xlarge
+      - db.r8g.12xlarge
     Description: DocumentDB instance class
 
   DocumentDBInstanceCount:
@@ -675,6 +696,7 @@ Resources:
           - HasExplicitPrivateSubnets
           - !Ref ExistingPrivateSubnetIds
           - Fn::ImportValue: !Sub "${FoundationStackName}-PrivateSubnetIds"
+        EngineVersion: !Ref DocumentDBEngineVersion
         InstanceClass: !Ref DocumentDBInstanceClass
         InstanceCount: !Ref DocumentDBInstanceCount
         MasterUsername: !Ref DocumentDBMasterUsername
