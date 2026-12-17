@@ -35,12 +35,33 @@ Parameters:
     Description: DocumentDB instance class
     AllowedValues:
       - db.t3.medium
+      - db.t4g.medium
       - db.r6g.large
       - db.r6g.xlarge
       - db.r6g.2xlarge
       - db.r6g.4xlarge
       - db.r6g.8xlarge
       - db.r6g.12xlarge
+      - db.r8g.large
+      - db.r8g.xlarge
+      - db.r8g.2xlarge
+      - db.r8g.4xlarge
+      - db.r8g.8xlarge
+      - db.r8g.12xlarge
+
+  EngineVersion:
+    Type: String
+    Description: |
+      DocumentDB engine version. The cluster parameter group family follows
+      it (docdb5.0 or docdb8.0). The default keeps the previous hardcoded
+      value, so parent stacks that don't pass it see no change. Choose it
+      when the stack is created: moving an existing cluster to 8.0 is a major
+      version upgrade with downtime and no downgrade, so plan it outside a
+      stack update.
+    AllowedValues:
+      - "5.0.0"
+      - "8.0.0"
+    Default: "5.0.0"
 
   InstanceCount:
     Type: Number
@@ -234,7 +255,7 @@ Resources:
     Type: AWS::DocDB::DBClusterParameterGroup
     Properties:
       Name: !Sub "${ProjectName}-documentdb-params"
-      Family: docdb5.0
+      Family: !If [IsEngineVersion8, docdb8.0, docdb5.0]
       Description: Parameter group for Midaz DocumentDB
       Parameters:
         tls: !Ref EnableTLS
@@ -254,7 +275,7 @@ Resources:
     UpdateReplacePolicy: Snapshot
     Properties:
       DBClusterIdentifier: !Sub "${ProjectName}-documentdb"
-      EngineVersion: "5.0.0"
+      EngineVersion: !Ref EngineVersion
       MasterUsername: !Sub "{{resolve:secretsmanager:${DocumentDBSecret}:SecretString:username}}"
       MasterUserPassword: !Sub "{{resolve:secretsmanager:${DocumentDBSecret}:SecretString:password}}"
       DBSubnetGroupName: !Ref DocumentDBSubnetGroup
@@ -421,6 +442,7 @@ Resources:
           Value: !Ref EnvironmentName
 
 Conditions:
+  IsEngineVersion8: !Equals [!Ref EngineVersion, "8.0.0"]
   HasAdditionalCIDR1: !And
     - !Not [!Equals [!Ref AdditionalIngressCIDR1, ""]]
     - !Not [!Equals [!Ref AdditionalIngressCIDR1, !Ref VpcCIDR]]

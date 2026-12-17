@@ -64,6 +64,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `documentdb.yaml` takes an `EngineVersion` parameter (`5.0.0` or `8.0.0`), and
+  the cluster parameter group family follows it (`docdb5.0` or `docdb8.0`). The
+  default stays `5.0.0`, so a parent stack that does not pass it is unchanged.
+  `products/midaz/infrastructure.yaml` exposes it as `DocumentDBEngineVersion`.
+  Set it when the stack is created: moving an existing cluster to 8.0 is a major
+  version upgrade with downtime and no downgrade. Both templates also accept the
+  `db.t4g.medium` and `db.r8g.large` to `db.r8g.12xlarge` instance classes.
 - EKS defaults to Kubernetes 1.37, and 1.36 and 1.37 are now accepted values of
   `KubernetesVersion` in `foundation.yaml`, `eks.yaml` and every product
   `infrastructure.yaml`. 1.33, 1.34 and 1.35 are still accepted. A stack update
