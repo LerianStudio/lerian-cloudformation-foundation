@@ -140,9 +140,18 @@ else
     echo "  [SKIP] pyyaml not available"
 fi
 
+echo ""
+echo "8. Checking the Midaz Amazon MQ switch..."
+echo "-------------------------------------------"
+if python3 -c "import yaml" 2>/dev/null; then
+    python3 "$SCRIPT_DIR/check-midaz-amazonmq.py"
+else
+    echo "  [SKIP] pyyaml not available"
+fi
+
 if [ "$CFN_LINT_AVAILABLE" = true ]; then
     echo ""
-    echo "8. Running cfn-lint..."
+    echo "9. Running cfn-lint..."
     echo "-------------------------------------------"
     cd "$PROJECT_DIR"
     cfn-lint templates/*.yaml products/**/*.yaml || true

@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   broker and the three exports stay as they were, and an empty or missing
   `AmazonMQAdminUsername` is still rejected, now by a template rule. Switching
   an existing stack to `false` deletes the broker with every message in it.
-  `scripts/check-midaz-amazonmq.py` checks the switch.
+  `scripts/check-midaz-amazonmq.py` checks the switch in CI and in
+  `scripts/validate.sh`.
 - **System Facts product infrastructure** (`products/system-facts/infrastructure.yaml`) -
   RDS stack for the `system-facts` product, so the self-service testing platform
   (Palantir) can fetch its template instead of failing with `Failed to fetch
