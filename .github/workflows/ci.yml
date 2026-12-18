@@ -255,6 +255,14 @@ jobs:
       - name: Check documented template links
         run: python3 scripts/check-docs-links.py
 
+      # Renders products/midaz/infrastructure.yaml the way CloudFormation decides
+      # it, with EnableAmazonMQ on, off and invalid, with and without MSK. An
+      # output that reads a resource its Condition removed is only a cfn-lint
+      # warning (W1001), which the lint job ignores, yet CreateStack rejects it,
+      # so this is what keeps EnableAmazonMQ=false deployable.
+      - name: Check the Midaz Amazon MQ switch
+        run: python3 scripts/check-midaz-amazonmq.py
+
   # ============================================================================
   # CloudFormation-Specific: AWS Marketplace Compliance
   # ============================================================================

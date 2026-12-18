@@ -39,8 +39,9 @@ pip install cfn-lint pyyaml
 obrigatórios de Marketplace em `foundation.yaml`, checa `NoEcho` nos parâmetros
 sensíveis, executa `scripts/check-agent-templates.py` (comportamento do handler
 do agent e o guarda de parâmetros da foundation), `scripts/check-docs-links.py`
-(todo link de template citado na documentação existe no layout de release) e,
-se `cfn-lint` estiver instalado, o lint completo.
+(todo link de template citado na documentação existe no layout de release),
+`scripts/check-midaz-amazonmq.py` (o Midaz com `EnableAmazonMQ` ligado,
+desligado e inválido) e, se `cfn-lint` estiver instalado, o lint completo.
 
 O CI roda o mesmo conjunto em cada pull request, mais Checkov e cfn-lint em sete
 regiões.
