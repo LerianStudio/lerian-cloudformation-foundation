@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The sweeps for stale branches, pull requests and issues, and for old workflow
   runs, also run every Monday at 03:17 UTC. Workflow runs are kept for 90 days.
   The routines can also be run by hand, as a dry run first.
+- `RDSMaxConnections` parameter in `products/midaz/infrastructure.yaml`, an
+  integer from `100` to `5000`, which sets `max_connections` in the Midaz RDS
+  parameter group through the new `MaxConnections` parameter of `rds.yaml`.
+  Both default to `100`, the value the parameter group had fixed, so a stack
+  that does not pass them keeps the same parameter group. `max_connections` is
+  a static parameter: changing it on an existing stack makes CloudFormation
+  reboot the DB instance during the update; with a read replica, reboot the
+  replica first when raising it. Other products keep `100`.
 - **System Facts product infrastructure** (`products/system-facts/infrastructure.yaml`) -
   RDS stack for the `system-facts` product, so the self-service testing platform
   (Palantir) can fetch its template instead of failing with `Failed to fetch
