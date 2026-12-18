@@ -2,7 +2,7 @@
 
 [Midaz](https://github.com/LerianStudio/midaz) is a ledger platform. This guide covers the AWS data services Midaz runs on, deployed with CloudFormation.
 
-**Infrastructure components:** RDS PostgreSQL, DocumentDB, ElastiCache (Valkey/Redis), AmazonMQ (RabbitMQ), and an optional Amazon MSK (Kafka) cluster
+**Infrastructure components:** RDS PostgreSQL, DocumentDB, ElastiCache (Valkey/Redis), AmazonMQ (RabbitMQ, on by default), and an optional Amazon MSK (Kafka) cluster
 
 ## How Midaz gets deployed
 
@@ -36,7 +36,7 @@ and pass the `Existing*` parameters (`ExistingVpcId`, `ExistingClusterName`) to
 
 [img]: https://s3.amazonaws.com/cloudformation-examples/cloudformation-launch-stack.png
 
-> **Required:** You must provide `RDSMasterUsername`, `DocumentDBMasterUsername`, and `AmazonMQAdminUsername` in the console.
+> **Required:** You must provide `RDSMasterUsername` and `DocumentDBMasterUsername` in the console, and `AmazonMQAdminUsername` unless `EnableAmazonMQ` is `false`.
 
 <details>
 <summary>Other Regions</summary>
@@ -134,7 +134,7 @@ parameters.
 
 | Template | Description |
 |----------|-------------|
-| `infrastructure.yaml` | Data services only — RDS, DocumentDB, ElastiCache, AmazonMQ, optional MSK (auto-imports from Foundation) |
+| `infrastructure.yaml` | Data services only — RDS, DocumentDB, ElastiCache, optional AmazonMQ (on by default), optional MSK (auto-imports from Foundation) |
 
 ## Key Parameters
 
@@ -144,8 +144,48 @@ parameters.
 | `EnvironmentName` | `production` | Environment tag |
 | `FoundationStackName` | `lerian-foundation` | Foundation stack to import VPC/EKS from |
 | `RDSInstanceClass` | `db.t3.medium` | Database instance |
+| `EnableAmazonMQ` | `true` | Creates the Amazon MQ (RabbitMQ) broker; with `false` no Amazon MQ resource or output exists and `AmazonMQAdminUsername` may be omitted |
 | `EnableMSK` | `false` | Creates an Amazon MSK cluster (SASL/SCRAM over TLS, port 9096) for Midaz streaming |
 | `MSKInstanceType` | `kafka.t3.small` | MSK broker instance type; ignored when `EnableMSK` is `false` |
+
+### Amazon MQ (optional)
+
+The default `EnableAmazonMQ=true` keeps the behavior of earlier template
+versions: the stack creates the RabbitMQ broker and exports `AmazonMQEndpoint`,
+`AmazonMQKMSKeyArn` and `AmazonMQSecretArn`. `AmazonMQAdminUsername` is
+required in that mode: CreateStack rejects it empty. An existing stack updated
+to this template version without the new parameter keeps its broker and exports.
+
+Use `EnableAmazonMQ=false` for an environment where no service uses RabbitMQ,
+for example Midaz's api and engine roles on the PostgreSQL engine
+(`LEDGER_ENGINE=postgres`). With `false` no Amazon MQ resource, output or export
+exists. `AmazonMQAdminUsername` may be omitted (a supplied value must still match
+the format), and RDS, DocumentDB, ElastiCache and MSK are unaffected.
+
+```bash
+aws cloudformation create-stack \
+  --stack-name midaz-infra \
+  --template-url https://lerian-cloudformation-templates.s3.sa-east-1.amazonaws.com/releases/latest/products/midaz/infrastructure.yaml \
+  --parameters \
+    ParameterKey=MPS3BucketName,ParameterValue=lerian-cloudformation-templates \
+    ParameterKey=MPS3BucketRegion,ParameterValue=sa-east-1 \
+    ParameterKey=MPS3KeyPrefix,ParameterValue=releases/latest/ \
+    ParameterKey=FoundationStackName,ParameterValue=lerian-foundation \
+    ParameterKey=RDSMasterUsername,ParameterValue=postgres \
+    ParameterKey=DocumentDBMasterUsername,ParameterValue=docdbadmin \
+    ParameterKey=EnableAmazonMQ,ParameterValue=false \
+  --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
+  --region sa-east-1
+```
+
+> **Warning:** switching an existing stack to `EnableAmazonMQ=false` deletes the
+> nested broker stack: the broker with every message in it, its secret, log group
+> and KMS key (scheduled for deletion). Recreating it later starts empty. Before
+> such an update, create and review a change set, confirm no service still uses
+> the broker, and confirm no other stack imports the three exports (CloudFormation
+> refuses to remove an export another stack imports;
+> `aws cloudformation list-imports --export-name <stack-name>-AmazonMQEndpoint`
+> shows importers).
 
 ### Amazon MSK (optional)
 
